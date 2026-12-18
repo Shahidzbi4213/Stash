@@ -96,12 +96,6 @@ jobs:
           "$RUNNER_TEMP/stash-input" menu
           sleep 2
           screencapture -x captures/stash-menu.png
-          "$RUNNER_TEMP/stash-input" open-history-from-menu
-          sleep 2
-          screencapture -x captures/stash-history.png
-          "$RUNNER_TEMP/stash-input" escape
-          "$RUNNER_TEMP/stash-input" menu
-          sleep 2
           "$RUNNER_TEMP/stash-input" start-stack-from-menu
           sleep 2
           printf 'Avery Example' | pbcopy
@@ -118,6 +112,9 @@ jobs:
           "$RUNNER_TEMP/stash-input" menu
           sleep 2
           screencapture -x captures/stash-paused.png
+          "$RUNNER_TEMP/stash-input" open-history-from-menu
+          sleep 2
+          screencapture -x captures/stash-history.png
       - name: Include the captures in the normal job log for review
         if: always()
         run: |
