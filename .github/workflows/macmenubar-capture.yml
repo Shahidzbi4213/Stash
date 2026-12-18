@@ -49,6 +49,10 @@ jobs:
               click(CGPoint(x: 696, y: 298))
           case "open-history-from-menu":
               click(CGPoint(x: 852, y: 42))
+          case "start-stack-from-menu":
+              click(CGPoint(x: 852, y: 64))
+          case "pause-from-menu":
+              click(CGPoint(x: 852, y: 85))
           case "history":
               key(9, flags: .maskAlternate)
           case "stack":
@@ -96,7 +100,9 @@ jobs:
           sleep 2
           screencapture -x captures/stash-history.png
           "$RUNNER_TEMP/stash-input" escape
-          "$RUNNER_TEMP/stash-input" stack
+          "$RUNNER_TEMP/stash-input" menu
+          sleep 2
+          "$RUNNER_TEMP/stash-input" start-stack-from-menu
           sleep 2
           printf 'Avery Example' | pbcopy
           sleep 2
@@ -107,6 +113,11 @@ jobs:
           "$RUNNER_TEMP/stash-input" menu
           sleep 2
           screencapture -x captures/stash-paste-stack.png
+          "$RUNNER_TEMP/stash-input" pause-from-menu
+          sleep 2
+          "$RUNNER_TEMP/stash-input" menu
+          sleep 2
+          screencapture -x captures/stash-paused.png
       - name: Include the captures in the normal job log for review
         if: always()
         run: |
