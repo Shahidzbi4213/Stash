@@ -1,0 +1,105 @@
+name: Capture Stash on macOS
+
+on:
+  push:
+    branches: [chore/macmenubar-capture]
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    # Standard hosted macOS compute is free for public repositories only.
+    if: github.event.repository.private == false
+    runs-on: macos-15
+    timeout-minutes: 5
+    steps:
+      - name: Download the public Stash release
+        run: |
+          curl --fail --silent --show-error --location --retry 2 \
+            https://github.com/Shahidzbi4213/Stash/releases/download/v1.0/Stash-1.0.zip \
+            -o Stash-1.0.zip
+          echo '4a6213a966e77af6d05d21d7cb854e798b52cc49a6594d244d0e032b2cf7f65f  Stash-1.0.zip' | shasum -a 256 -c
+          ditto -x -k Stash-1.0.zip "$RUNNER_TEMP/stash"
+      - name: Capture the app in the real menu bar
+        run: |
+          mkdir -p captures
+          cat > "$RUNNER_TEMP/stash-input.swift" <<'SWIFT'
+          import AppKit
+          import CoreGraphics
+
+          func key(_ code: CGKeyCode, flags: CGEventFlags = []) {
+              for down in [true, false] {
+                  let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)
+                  event?.flags = flags
+                  event?.post(tap: .cghidEventTap)
+              }
+          }
+
+          switch CommandLine.arguments[1] {
+          case "history":
+              key(9, flags: .maskAlternate)
+          case "stack":
+              key(9, flags: [.maskAlternate, .maskShift])
+          case "escape":
+              key(53)
+          case "menu":
+              let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+              let statusWindows = windows.compactMap { item -> CGRect? in
+                  guard item[kCGWindowOwnerName as String] as? String == "Stash",
+                        let bounds = item[kCGWindowBounds as String] as? [String: Any],
+                        let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary),
+                        rect.minY >= 0, rect.minY < 50, rect.height > 10, rect.height <= 50
+                  else { return nil }
+                  return rect
+              }
+              guard let status = statusWindows.first else {
+                  fputs("No Stash status item found in the desktop session.\n", stderr)
+                  exit(1)
+              }
+              let location = CGPoint(x: status.midX, y: status.midY)
+              let clickEvents: [CGEventType] = [.leftMouseDown, .leftMouseUp]
+              for type in clickEvents {
+                  let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: location, mouseButton: .left)
+                  event?.post(tap: .cghidEventTap)
+              }
+          default:
+              exit(2)
+          }
+          SWIFT
+          xcrun swiftc "$RUNNER_TEMP/stash-input.swift" -o "$RUNNER_TEMP/stash-input"
+          app="$RUNNER_TEMP/stash/Stash.app"
+          bundle_id="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Contents/Info.plist")"
+          defaults write "$bundle_id" loginItemSet -bool true
+          open -a "$app"
+          sleep 5
+          pgrep -x Stash
+          printf 'Sample project summary' | pbcopy
+          sleep 2
+          printf 'https://github.com/Shahidzbi4213/Stash' | pbcopy
+          sleep 2
+          printf '#0A5CC2' | pbcopy
+          sleep 2
+          "$RUNNER_TEMP/stash-input" menu
+          sleep 2
+          screencapture -x captures/stash-menu.png
+          "$RUNNER_TEMP/stash-input" escape
+          "$RUNNER_TEMP/stash-input" history
+          sleep 2
+          screencapture -x captures/stash-history.png
+          "$RUNNER_TEMP/stash-input" escape
+          "$RUNNER_TEMP/stash-input" stack
+          sleep 2
+          "$RUNNER_TEMP/stash-input" menu
+          sleep 2
+          screencapture -x captures/stash-paste-stack.png
+      - name: Include the captures in the normal job log for review
+        if: always()
+        run: |
+          shopt -s nullglob
+          for capture in captures/*.png; do
+            name="$(basename "$capture" .png)"
+            sips -s format jpeg -s formatOptions 85 "$capture" --out "$RUNNER_TEMP/$name.jpg" >/dev/null
+            base64 -i "$RUNNER_TEMP/$name.jpg" | fold -w 768 | sed "s/^/STASH_CAPTURE $name /"
+            printf '\n'
+          done
