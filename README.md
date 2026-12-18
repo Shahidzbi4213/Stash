@@ -11,6 +11,12 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/Shahidzbi4213/Stash/releases/latest"><strong>Download for macOS 14+</strong></a>
+  ·
+  <a href="https://github.com/Shahidzbi4213/Stash">Star on GitHub</a>
+</p>
+
+<p align="center">
   <img src="docs/panel-dark.png" width="360" alt="The Stash panel in dark mode, showing copied text, a link, an image, a color and a shell command as cards">
   &nbsp;&nbsp;
   <img src="docs/panel-light.png" width="360" alt="The Stash panel in light mode">
