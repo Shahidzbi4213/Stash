@@ -1,0 +1,91 @@
+<p align="center">
+  <img src="docs/icon.png" width="128" height="128" alt="Stash app icon">
+</p>
+
+<h1 align="center">Stash</h1>
+
+<p align="center">
+  <strong>Your Mac forgets everything you copy. Stash doesn't.</strong><br>
+  A small, private clipboard history for macOS that lives in the menu bar.<br>
+  Press <kbd>⌥</kbd> <kbd>V</kbd>, pick a card, and it's pasted.
+</p>
+
+<p align="center">
+  <img src="docs/panel-dark.png" width="360" alt="The Stash panel in dark mode, showing copied text, a link, an image, a color and a shell command as cards">
+  &nbsp;&nbsp;
+  <img src="docs/panel-light.png" width="360" alt="The Stash panel in light mode">
+</p>
+
+## Why
+
+macOS keeps one copied item at a time, so every copy wipes the last one. Windows has had <kbd>Win</kbd> <kbd>V</kbd> since 2018. Mac clipboard tools tend to be either tiny lists with no smarts or big apps with a subscription. Stash aims for the middle: as simple as <kbd>Win</kbd> <kbd>V</kbd>, with a few ideas that make it more useful.
+
+## Features
+
+- **⌥V opens your history** right at the mouse, over whatever app you're in. Every copy is a card: click it (or press <kbd>↩</kbd>, or <kbd>⌘</kbd><kbd>1</kbd>–<kbd>9</kbd>) to paste it where you were typing. The copy button on a card only copies it.
+- **Search** across everything you copied, including the app it came from. The panel fits what you have, and before your first copy it is just a small note.
+- **Knows what you copied.** Links show in blue, colors as a swatch, code in monospace, images as a preview.
+- **Pin** a card to keep it forever, at the top.
+- **Paste Stack** (<kbd>⌥</kbd><kbd>⇧</kbd><kbd>V</kbd>). Copy a name, an email and an address, then press <kbd>⌘</kbd><kbd>V</kbd> three times to fill a form in order. The stack turns itself off when it's empty.
+- **Private by default.**
+  - Skips anything a password manager marks as secret.
+  - Removes one-time codes (6–8 digits) after 2 minutes.
+  - Never saves from apps you list (1Password, Keychain Access and Passwords to start).
+  - Everything stays on your Mac, in `~/Library/Application Support/Stash/history.plist`. Nothing is sent anywhere.
+- **Pause for 10 minutes** from the menu bar before you copy something sensitive.
+- **Opens at login**, with no Dock icon and no window to manage.
+
+## Shortcuts
+
+| Keys | Does |
+| --- | --- |
+| <kbd>⌥</kbd> <kbd>V</kbd> | Open or close the history |
+| <kbd>↑</kbd> <kbd>↓</kbd> then <kbd>↩</kbd> | Choose a card and paste it |
+| <kbd>⌘</kbd> <kbd>1</kbd>–<kbd>9</kbd> | Paste one of the first nine cards |
+| <kbd>esc</kbd> | Close the history |
+| <kbd>⌥</kbd> <kbd>⇧</kbd> <kbd>V</kbd> | Start or stop the Paste Stack |
+
+Right-click a card to paste it as plain text, pin it or delete it.
+
+## Install
+
+Stash isn't on the App Store yet, so you build it yourself. You need macOS 14 or later and Xcode.
+
+```bash
+git clone https://github.com/Shahidzbi4213/Stash.git
+cd Stash
+./build.sh --install
+```
+
+This builds `Stash.app`, copies it to `/Applications` and opens it. Stash then appears in the menu bar and opens at every login. You can turn that off in Settings.
+
+### Permissions
+
+On first launch macOS asks to give Stash **Accessibility** access (System Settings › Privacy & Security › Accessibility). Stash uses it to press <kbd>⌘</kbd><kbd>V</kbd> for you and to run the Paste Stack. Without it, picking a card only copies it, and you paste with <kbd>⌘</kbd><kbd>V</kbd> yourself.
+
+`build.sh` signs the app with your Apple Development certificate if you have one, so the permission survives rebuilds. With ad-hoc signing (no certificate) you have to allow it again after each build.
+
+## Build from source
+
+```bash
+./build.sh           # builds build/Stash.app
+swift test           # runs the tests
+```
+
+The code is plain Swift with SwiftUI and AppKit, built with Swift Package Manager and no dependencies.
+
+| File | What's in it |
+| --- | --- |
+| `Sources/Stash/ClipStore.swift` | Watches the clipboard, privacy rules, history on disk, Paste Stack |
+| `Sources/Stash/HistoryPanel.swift` | The ⌥V panel and its cards |
+| `Sources/Stash/StashApp.swift` | Menu bar, Settings, open at login |
+| `Sources/Stash/System.swift` | Global shortcuts and pasting |
+| `Sources/Stash/Clip.swift` | A copied item and how it's recognized (link, color, code…) |
+| `tools/make-icon.swift` | Draws the app icon into `Resources/AppIcon.icns` |
+
+## Known limits
+
+- The history opens at the mouse, not at the text cursor.
+- Pasting assumes a QWERTY-style keyboard layout.
+- Files copied in Finder aren't saved.
+- No iCloud sync.
