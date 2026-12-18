@@ -89,3 +89,7 @@ The code is plain Swift with SwiftUI and AppKit, built with Swift Package Manage
 - Pasting assumes a QWERTY-style keyboard layout.
 - Files copied in Finder aren't saved.
 - No iCloud sync.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
