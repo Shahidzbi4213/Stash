@@ -13,7 +13,7 @@
 <p align="center">
   <a href="https://github.com/Shahidzbi4213/Stash/releases/latest"><strong>Download for macOS 14+</strong></a>
   ·
-  <a href="https://github.com/Shahidzbi4213/Stash">Star on GitHub</a>
+  Like Stash? Click <strong>Star</strong> at the top of this page.
 </p>
 
 <p align="center">
