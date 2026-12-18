@@ -49,7 +49,9 @@ Right-click a card to paste it as plain text, pin it or delete it.
 
 ## Install
 
-Stash isn't on the App Store yet, so you build it yourself. You need macOS 14 or later and Xcode.
+**Download:** get `Stash-1.0.zip` from the [latest release](https://github.com/Shahidzbi4213/Stash/releases/latest), unzip it and move **Stash.app** to Applications. It isn't notarized yet, so the first time, right-click it and choose **Open**. The release notes have the details. Needs macOS 14 or later, on Apple silicon or Intel.
+
+**Or build it yourself** with Xcode:
 
 ```bash
 git clone https://github.com/Shahidzbi4213/Stash.git
