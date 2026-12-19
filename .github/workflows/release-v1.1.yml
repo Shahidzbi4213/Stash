@@ -1,0 +1,190 @@
+name: Release Stash v1.1
+
+on:
+  push:
+    branches: [release/stash-v1.1]
+    paths: [.github/workflows/release-v1.1.yml]
+
+concurrency:
+  group: stash-release-v1.1
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_SHA: '72bf234a45886263fb3f3b33a91086f07bceffd8'
+
+jobs:
+  validate-intel:
+    if: github.repository == 'Shahidzbi4213/Stash'
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '72bf234a45886263fb3f3b33a91086f07bceffd8'
+          persist-credentials: false
+      - name: Test on Intel macOS 15
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "x86_64"
+          sw_vers
+          xcodebuild -version
+          swift test
+      - name: Build and validate universal bundle
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          ./build.sh
+          APP="$PWD/build/Stash.app"
+          PLIST="$APP/Contents/Info.plist"
+          BIN="$APP/Contents/MacOS/Stash"
+          plutil -lint "$PLIST"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")" = "1.1"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")" = "2"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")" = "com.smartech.stash"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$PLIST")" = "14.0"
+          lipo -archs "$BIN"
+          lipo -verify_arch arm64 x86_64 "$BIN"
+          for arch in arm64 x86_64; do
+            vtool -arch "$arch" -show-build "$BIN"
+            vtool -arch "$arch" -show-build "$BIN" | grep -Eq 'minos[[:space:]]+14\.0(\.0)?$'
+          done
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          codesign -dv --verbose=4 "$APP" 2>&1
+      - name: Launch smoke test on Intel
+        run: |
+          APP="$PWD/build/Stash.app"
+          set -euo pipefail
+          defaults write com.smartech.stash loginItemSet -bool true
+          open -a "$APP"
+          sleep 5
+          pgrep -x Stash
+          pkill -x Stash
+
+  build-and-publish:
+    if: github.repository == 'Shahidzbi4213/Stash'
+    needs: validate-intel
+    runs-on: macos-15
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '72bf234a45886263fb3f3b33a91086f07bceffd8'
+          fetch-depth: 0
+      - name: Test on Apple silicon macOS 15
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "arm64"
+          sw_vers
+          xcodebuild -version
+          swift test
+      - name: Build and validate universal bundle
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          ./build.sh
+          APP="$PWD/build/Stash.app"
+          PLIST="$APP/Contents/Info.plist"
+          BIN="$APP/Contents/MacOS/Stash"
+          plutil -lint "$PLIST"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")" = "1.1"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")" = "2"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")" = "com.smartech.stash"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$PLIST")" = "14.0"
+          lipo -archs "$BIN"
+          lipo -verify_arch arm64 x86_64 "$BIN"
+          for arch in arm64 x86_64; do
+            vtool -arch "$arch" -show-build "$BIN"
+            vtool -arch "$arch" -show-build "$BIN" | grep -Eq 'minos[[:space:]]+14\.0(\.0)?$'
+          done
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          codesign -dv --verbose=4 "$APP" 2>&1
+      - name: Verify ad-hoc signing and package
+        run: |
+          set -euo pipefail
+          APP="$PWD/build/Stash.app"
+          codesign --force --sign - "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          codesign -dv --verbose=4 "$APP" 2>&1 | grep 'Signature=adhoc'
+          mkdir -p dist "$RUNNER_TEMP/stash-release-check"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" dist/Stash-1.1.zip
+          unzip -t dist/Stash-1.1.zip
+          ditto -x -k dist/Stash-1.1.zip "$RUNNER_TEMP/stash-release-check"
+          CHECK_APP="$RUNNER_TEMP/stash-release-check/Stash.app"
+          codesign --verify --deep --strict --verbose=2 "$CHECK_APP"
+          lipo -verify_arch arm64 x86_64 "$CHECK_APP/Contents/MacOS/Stash"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$CHECK_APP/Contents/Info.plist")" = "1.1"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$CHECK_APP/Contents/Info.plist")" = "2"
+          cd dist
+          shasum -a 256 Stash-1.1.zip > Stash-1.1.zip.sha256
+          shasum -a 256 -c Stash-1.1.zip.sha256
+          cat Stash-1.1.zip.sha256
+      - name: Launch extracted release on Apple silicon
+        run: |
+          APP="$RUNNER_TEMP/stash-release-check/Stash.app"
+          set -euo pipefail
+          defaults write com.smartech.stash loginItemSet -bool true
+          open -a "$APP"
+          sleep 5
+          pgrep -x Stash
+          pkill -x Stash
+      - name: Write final release notes
+        run: |
+          set -euo pipefail
+          cat > dist/release-notes.md <<'NOTES'
+          Stash 1.1 makes clipboard history more useful and reliable across macOS, while keeping everything private and local to your Mac.
+
+          ## What's new
+
+          - **Finder file history:** Restore single or multiple Finder file selections as file URLs. Stash saves references to the originals, not copies; moved, deleted or replaced files are rejected.
+          - **Keyboard layout support:** Automatic paste follows the active Command-V mapping, including Dvorak. Paste Stack recognizes that mapping as well.
+          - **Caret-aware history:** The history panel opens near the text cursor when available, falls back to the pointer, and adjusts its position to fit the screen.
+          - **Improved Settings:** A reusable floating Settings window comes to the front.
+          - **Regression tests:** New coverage for file references, keyboard layout resolution and history placement.
+
+          ## Install or upgrade
+
+          1. Download **Stash-1.1.zip** and verify its SHA-256 checksum.
+          2. Quit Stash if running. Unzip the download, move Stash.app to Applications, and replace the previous version if installed.
+          3. This build is ad-hoc signed and **not notarized by Apple**. Review [Apple's guidance for opening apps safely](https://support.apple.com/en-us/102445).
+          4. Grant Accessibility access if requested. Without it, choosing a card copies it rather than automatically pasting.
+
+          Requires macOS 14 or later. Universal binary for Apple silicon and Intel.
+
+          ## Known limits
+
+          - When the caret cannot be located, history appears at the pointer.
+          - Global Option-V shortcuts still use the physical US V key.
+          - If Stash cannot identify Command-V, paste via the target application's Paste menu.
+          - File references become unavailable if the original files move, disappear, or are replaced.
+          - History stays local. iCloud sync remains deferred.
+
+          ## Verification
+
+          Automated tests, universal-build and app launch checks passed on macOS 15 Intel and Apple silicon runners. The release ZIP was checked after extraction, and its code signature and both architectures were verified. No fresh macOS 14 desktop, physical-Mac interactive upgrade, or notarization validation was performed.
+          NOTES
+          printf '\nSHA-256 of `Stash-1.1.zip`: `%s`\n' "$(awk '{print $1}' dist/Stash-1.1.zip.sha256)" >> dist/release-notes.md
+          printf '\n**Full changelog:** https://github.com/Shahidzbi4213/Stash/compare/v1.0...v1.1\n' >> dist/release-notes.md
+      - name: Create annotated tag and draft release, verify uploaded assets, publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          test -z "$(git ls-remote --tags origin refs/tags/v1.1)"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag -a v1.1 "$RELEASE_SHA" -m 'Stash v1.1'
+          git push origin refs/tags/v1.1
+          gh release create v1.1 dist/Stash-1.1.zip dist/Stash-1.1.zip.sha256 --verify-tag --draft --title 'Stash 1.1' --notes-file dist/release-notes.md
+          DOWNLOAD_DIR="$(mktemp -d)"
+          gh release download v1.1 --dir "$DOWNLOAD_DIR" --pattern 'Stash-1.1.zip' --pattern 'Stash-1.1.zip.sha256'
+          (cd "$DOWNLOAD_DIR" && shasum -a 256 -c Stash-1.1.zip.sha256)
+          cmp dist/Stash-1.1.zip "$DOWNLOAD_DIR/Stash-1.1.zip"
+          cmp dist/Stash-1.1.zip.sha256 "$DOWNLOAD_DIR/Stash-1.1.zip.sha256"
+          gh release edit v1.1 --draft=false --latest
+          gh release view v1.1 --json tagName,url,isDraft,isPrerelease,assets
