@@ -40,6 +40,7 @@ macOS keeps one copied item at a time, so every copy wipes the last one. Windows
   - Never saves from apps you list (1Password, Keychain Access and Passwords to start).
   - Everything stays on your Mac, in `~/Library/Application Support/Stash/history.plist`. Nothing is sent anywhere.
 - **Pause for 10 minutes** from the menu bar before you copy something sensitive.
+- **Settings** opens in a reusable floating window that comes to the front.
 - **Opens at login**, with no Dock icon and no window to manage.
 
 ## Shortcuts
@@ -56,7 +57,7 @@ Right-click a card to paste it as plain text, pin it or delete it.
 
 ## Install
 
-**Download:** get `Stash-1.0.zip` from the [latest release](https://github.com/Shahidzbi4213/Stash/releases/latest), unzip it and move **Stash.app** to Applications. It isn't notarized yet, so the first time, right-click it and choose **Open**. The release notes have the details. Needs macOS 14 or later, on Apple silicon or Intel.
+**Download:** get the ZIP from the [latest release](https://github.com/Shahidzbi4213/Stash/releases/latest) (v1.1: `Stash-1.1.zip`). Verify its SHA-256 against the release notes, unzip it and move **Stash.app** to Applications. If it isn't notarized, see [Apple's guidance for opening apps safely](https://support.apple.com/en-us/102445). Needs macOS 14 or later, on Apple silicon or Intel.
 
 **Or build it yourself** with Xcode:
 
@@ -72,12 +73,12 @@ This builds `Stash.app`, copies it to `/Applications` and opens it. Stash then a
 
 On first launch macOS asks to give Stash **Accessibility** access (System Settings › Privacy & Security › Accessibility). Stash uses it to press <kbd>⌘</kbd><kbd>V</kbd> for you and to run the Paste Stack. It also uses Accessibility to locate the text cursor. Without it, picking a card only copies it, and you paste with <kbd>⌘</kbd><kbd>V</kbd> yourself.
 
-`build.sh` signs the app with your Apple Development certificate if you have one, so the permission survives rebuilds. With ad-hoc signing (no certificate) you have to allow it again after each build.
+`build.sh` uses an available Apple Development or Developer ID Application signing identity, otherwise it signs ad hoc. You may need to grant Accessibility access again after rebuilding or changing signing identities.
 
 ## Build from source
 
 ```bash
-./build.sh           # builds build/Stash.app
+./build.sh           # builds universal build/Stash.app (arm64 + x86_64)
 swift test           # runs the tests
 ```
 
@@ -87,6 +88,7 @@ The code is plain Swift with SwiftUI and AppKit, built with Swift Package Manage
 | --- | --- |
 | `Sources/Stash/ClipStore.swift` | Watches the clipboard, privacy rules, history on disk, Paste Stack |
 | `Sources/Stash/HistoryPanel.swift` | The ⌥V panel and its cards |
+| `Sources/Stash/HistoryPlacement.swift` | Caret positioning and pointer fallback |
 | `Sources/Stash/StashApp.swift` | Menu bar, Settings, open at login |
 | `Sources/Stash/System.swift` | Global shortcuts and pasting |
 | `Sources/Stash/Clip.swift` | A copied item and how it's recognized (link, color, code…) |
@@ -96,4 +98,8 @@ The code is plain Swift with SwiftUI and AppKit, built with Swift Package Manage
 
 - History opens at the pointer when the app doesn’t expose a usable cursor position.
 - Automatic paste follows the active keyboard layout. If Stash can’t identify Command-V, use the target app’s Paste menu. The global Option-V shortcuts still use the physical US V key.
-- History stays local to this Mac.
+- History stays local to this Mac. iCloud sync is deferred and is not included in v1.1.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
