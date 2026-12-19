@@ -36,11 +36,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }()
 
     func showSettings() {
-        // Wait for menu tracking to end before taking focus from the current app.
-        DispatchQueue.main.async { [self] in
-            NSApp.activate(ignoringOtherApps: true)
-            settingsWindow.makeKeyAndOrderFront(nil)
-        }
+        NSApp.activate()
+        settingsWindow.makeKeyAndOrderFront(nil)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

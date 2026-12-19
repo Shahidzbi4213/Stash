@@ -33,6 +33,11 @@ for _ in 0..<2 {
  }
  sleep(1)
  for _ in 0..<5 { key(125) }; key(36)
+ var focusedApp: CFTypeRef?
+ var pid: pid_t = 0
+ AXUIElementCopyAttributeValue(AXUIElementCreateSystemWide(),kAXFocusedApplicationAttribute as CFString,&focusedApp)
+ AXUIElementGetPid(focusedApp as! AXUIElement,&pid)
+ print("DESKTOP actual focus", NSRunningApplication(processIdentifier:pid)?.localizedName ?? "-")
  print("DESKTOP focus",NSRunningApplication.runningApplications(withBundleIdentifier:"com.smartech.stash").first?.isActive as Any)
  print("DESKTOP settings", NSWorkspace.shared.frontmostApplication?.localizedName ?? "-", windows())
 }
