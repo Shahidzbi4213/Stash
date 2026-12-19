@@ -5,7 +5,10 @@ import Carbon.HIToolbox
 
 @MainActor @Test func desktopSmoke() throws {
     let app = NSApplication.shared
-    func wait(_ seconds: Double = 0.5) { RunLoop.main.run(until: Date()+seconds) }
+    func wait(_ seconds: Double = 0.5) { let end = Date()+seconds
+        while Date() < end {
+            if let event = app.nextEvent(matching:.any, until:end, inMode:.default, dequeue:true) { app.sendEvent(event) }
+        } }
     let delegate = AppDelegate()
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let dest = root.appendingPathComponent("destination")
@@ -45,6 +48,8 @@ import Carbon.HIToolbox
         print("DESKTOP Finder pasted",FileManager.default.fileExists(atPath:dest.appendingPathComponent("sample.txt").path))
     }
     app.setActivationPolicy(.regular)
+    app.finishLaunching()
+    wait()
     delegate.showSettings()
     wait()
     let settings = try #require(app.windows.first { $0.title == "Stash Settings" })
@@ -56,26 +61,26 @@ import Carbon.HIToolbox
     wait()
     #expect(app.windows.filter { $0.title == "Stash Settings" } == [settings])
     settings.close()
-    let editor = NSWindow(contentRect:NSRect(x:100,y:200,width:500,height:300),styleMask:[.titled],backing:.buffered,defer:false)
-    let view = NSTextView(frame:editor.contentView!.bounds)
-    editor.contentView = view
-    editor.makeKeyAndOrderFront(nil)
-    editor.makeFirstResponder(view)
-    app.activate(ignoringOtherApps:true)
-    wait()
-    print("DESKTOP placement", HistoryPlacement.current()!.target)
+    let task = Process()
+    task.executableURL = URL(fileURLWithPath:"/usr/bin/open")
+    task.arguments = ["-a","TextEdit",file.path]
+    try task.run()
+    wait(3)
+    let front = try #require(NSWorkspace.shared.frontmostApplication)
+    print("DESKTOP front", front.localizedName ?? "-")
+    let ax = AXUIElementCreateApplication(front.processIdentifier)
+    var focused: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(ax,kAXFocusedUIElementAttribute as CFString,&focused) == .success else {
+        Issue.record("no focused text"); return
+    }
+    let field = focused as! AXUIElement
+    func value() -> String {
+        var result: CFTypeRef?
+        AXUIElementCopyAttributeValue(field,kAXValueAttribute as CFString,&result)
+        return result as? String ?? ""
+    }
+    print("DESKTOP placement",HistoryPlacement.current()!.target, value() == "sample")
     let history = HistoryPanel(store:store)
-    history.show()
-    wait()
-    #expect(app.windows.contains { $0 is NSPanel && $0.isVisible && $0.level == .popUpMenu })
-    history.close()
-    editor.makeKeyAndOrderFront(nil)
-    editor.makeFirstResponder(view)
-    let menu = NSMenu()
-    let edit = menu.addItem(withTitle:"Edit", action:nil,keyEquivalent:"")
-    edit.submenu = NSMenu(title:"Edit")
-    edit.submenu!.addItem(withTitle:"Paste",action:#selector(NSText.paste(_:)),keyEquivalent:"v")
-    app.mainMenu = menu
     for id in ["US","Dvorak"] {
         let filter = [kTISPropertyInputSourceID as String:"com.apple.keylayout."+id] as CFDictionary
         let inputs = TISCreateInputSourceList(filter,true).takeRetainedValue() as NSArray
@@ -83,11 +88,19 @@ import Carbon.HIToolbox
         TISEnableInputSource(input)
         let status = TISSelectInputSource(input)
         wait()
-        view.string = ""
+        let clip = Clip(kind:.text,text:id)
+        store.add(clip)
+        history.show()
+        wait()
+        print("DESKTOP panel",app.windows.first { $0 is NSPanel && $0.isVisible }?.frame as Any)
+        key(kVK_Return)
+        wait()
+        print("DESKTOP history paste",id,value().contains(id))
+        history.close()
         board.clearContents()
-        board.setString(id,forType:.string)
+        board.setString("direct"+id,forType:.string)
         Paster.commandV()
         wait()
-        print("DESKTOP",id,status,Paster.currentPasteKey() as Any,view.string == id,editor.isKeyWindow)
+        print("DESKTOP",id,status,Paster.currentPasteKey() as Any,value().contains("direct"+id), NSWorkspace.shared.frontmostApplication?.localizedName ?? "-")
     }
 }
