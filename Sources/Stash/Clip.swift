@@ -1,20 +1,39 @@
 import Foundation
 
+/// Keep references only. Reject a different file occupying the same path.
+struct ClipFile: Codable, Equatable {
+    let url: URL
+    let device: UInt64
+    let inode: UInt64
+
+    init?(_ url: URL) {
+        guard url.isFileURL, url.host == nil || url.host == "" || url.host == "localhost",
+              let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let device = attributes[.systemNumber] as? NSNumber,
+              let inode = attributes[.systemFileNumber] as? NSNumber else { return nil }
+        self.url = url
+        self.device = device.uint64Value
+        self.inode = inode.uint64Value
+    }
+}
+
 /// One thing the user copied.
 struct Clip: Codable, Identifiable, Equatable {
-    enum Kind: String, Codable { case text, link, color, code, image }
+    enum Kind: String, Codable { case text, link, color, code, image, files }
 
     var id = UUID()
     var kind: Kind
     var text: String?
     var rtf: Data?
     var image: Data?  // PNG
+    var files: [ClipFile]?
     var source: String?  // app it was copied from
     var date = Date()
     var pinned = false
     var expires: Date?  // one-time codes
 
     var title: String {
+        if let files { return files.map { $0.url.lastPathComponent }.joined(separator: ", ") }
         guard let text else { return "Image" }
         let line = text.trimmingCharacters(in: .whitespacesAndNewlines)
             .split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
@@ -27,12 +46,13 @@ struct Clip: Codable, Identifiable, Equatable {
     }
 
     func sameContent(as other: Clip) -> Bool {
-        kind == other.kind && text == other.text && image == other.image
+        kind == other.kind && text == other.text && image == other.image && files == other.files
     }
 
     func matches(_ query: String) -> Bool {
         query.isEmpty
             || (text ?? "").localizedCaseInsensitiveContains(query)
+            || (files?.contains { $0.url.lastPathComponent.localizedCaseInsensitiveContains(query) } ?? false)
             || (source ?? "").localizedCaseInsensitiveContains(query)
     }
 }

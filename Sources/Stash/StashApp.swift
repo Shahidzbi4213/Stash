@@ -10,12 +10,12 @@ struct StashApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            MenuContent(store: app.store, openHistory: { app.panel.show() })
+            MenuContent(store: app.store, openHistory: { app.panel.show() },
+                        openSettings: { app.showSettings() })
         } label: {
             Image(systemName: app.store.isPaused ? "pause.circle"
                 : app.store.stackActive ? "square.stack.3d.up" : "list.clipboard")
         }
-        Settings { SettingsView() }
     }
 }
 
@@ -23,6 +23,22 @@ struct StashApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let store = ClipStore()
     lazy var panel = HistoryPanel(store: store)
+
+    private lazy var settingsWindow: NSWindow = {
+        let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
+        window.title = "Stash Settings"
+        window.styleMask = [.titled, .closable]
+        window.level = .floating
+        window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+        window.isReleasedWhenClosed = false
+        window.center()
+        return window
+    }()
+
+    func showSettings() {
+        NSApp.activate()
+        settingsWindow.makeKeyAndOrderFront(nil)
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         store.start()
@@ -37,9 +53,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Paste Stack: after each Command V the user presses, load the next item.
         NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard event.keyCode == kVK_ANSI_V,
-                  event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-                  event.cgEvent?.getIntegerValueField(.eventSourceUserData) != Paster.tag else { return }
+            guard event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+                  event.cgEvent?.getIntegerValueField(.eventSourceUserData) != Paster.tag,
+                  event.keyCode == Paster.currentPasteKey() else { return }
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(250))  // let the target app read the pasteboard first
                 self?.store.didPaste()
@@ -51,6 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct MenuContent: View {
     let store: ClipStore
     let openHistory: () -> Void
+    let openSettings: () -> Void
 
     var body: some View {
         Button("Open History", action: openHistory)
@@ -70,7 +87,7 @@ struct MenuContent: View {
             NSApp.activate(ignoringOtherApps: true)
             if alert.runModal() == .alertFirstButtonReturn { store.clearHistory() }
         }
-        SettingsLink { Text("Settings…") }
+        Button("Settings…", action: openSettings)
             .keyboardShortcut(",")
         Link("Stash on GitHub", destination: StashApp.repo)
         Divider()
@@ -125,8 +142,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 480)
-        .onAppear { NSApp.activate(ignoringOtherApps: true) }
+        .frame(width: 480, height: 560)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             trusted = Paster.isTrusted(prompt: false)
             openAtLogin = LoginItem.isOn

@@ -37,11 +37,44 @@ enum Paster {
         AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": prompt] as CFDictionary)
     }
 
-    // shortcut: key code 9 is V on QWERTY-style layouts; Dvorak users need a layout-aware lookup.
+    // Resolve at paste time so switching input sources never leaves a stale shortcut.
+    // Command can change the mapping itself (e.g. Dvorak – QWERTY ⌘).
+    static func pasteKey(in input: TISInputSource) -> CGKeyCode? {
+        guard let property = TISGetInputSourceProperty(input, kTISPropertyUnicodeKeyLayoutData) else {
+            return nil
+        }
+        let data = Unmanaged<CFData>.fromOpaque(property).takeUnretainedValue()
+        guard let bytes = CFDataGetBytePtr(data) else { return nil }
+        let layout = UnsafeRawPointer(bytes).assumingMemoryBound(to: UCKeyboardLayout.self)
+        let keyboard = UInt32(LMGetKbdType())
+        return withExtendedLifetime(data) {
+            for key in CGKeyCode(0)...CGKeyCode(127) {
+                var deadKey: UInt32 = 0
+                var length = 0
+                var character: UniChar = 0
+                let status = UCKeyTranslate(layout, key, UInt16(kUCKeyActionDown),
+                                            UInt32(cmdKey >> 8), keyboard,
+                                            UInt32(kUCKeyTranslateNoDeadKeysMask), &deadKey,
+                                            1, &length, &character)
+                if status == noErr, length == 1, character == 0x76 || character == 0x56 {
+                    return key
+                }
+            }
+            return nil
+        }
+    }
+
+    static func currentPasteKey() -> CGKeyCode? {
+        guard let input = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue() else { return nil }
+        return pasteKey(in: input)
+    }
+
     static func commandV() {
+        // Leave the selection on the clipboard if we cannot identify a safe shortcut.
+        guard let key = currentPasteKey() else { return }
         let source = CGEventSource(stateID: .combinedSessionState)
         for down in [true, false] {
-            let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: down)
+            let event = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: down)
             event?.flags = .maskCommand
             event?.setIntegerValueField(.eventSourceUserData, value: tag)
             event?.post(tap: .cgAnnotatedSessionEventTap)

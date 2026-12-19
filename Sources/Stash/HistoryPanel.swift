@@ -11,7 +11,7 @@ private final class Panel: NSPanel {
 @MainActor
 final class HistoryPanel: NSObject, NSWindowDelegate {
     private let store: ClipStore
-    private var anchor = NSPoint.zero  // top-left corner, at the mouse
+    private var placement: HistoryPlacement?
     private lazy var panel: Panel = {
         let p = Panel(contentRect: NSRect(x: 0, y: 0, width: HistoryView.width, height: 120),
                       styleMask: [.borderless, .nonactivatingPanel],
@@ -33,18 +33,13 @@ final class HistoryPanel: NSObject, NSWindowDelegate {
     func toggle() { panel.isVisible ? close() : show() }
 
     func show() {
+        placement = HistoryPlacement.current()
         let host = NSHostingController(rootView: HistoryView(
             store: store,
             paste: { [weak self] clip, plain in self?.paste(clip, plain: plain) },
             close: { [weak self] in self?.close() }))
         host.sizingOptions = .preferredContentSize
         panel.contentViewController = host
-        let mouse = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
-        let frame = screen?.visibleFrame ?? .zero
-        // shortcut: opens at the mouse, not the text caret; reading the caret needs AX per-app quirks.
-        anchor = NSPoint(x: min(max(mouse.x, frame.minX + 8), frame.maxX - HistoryView.width - 8),
-                         y: min(mouse.y, frame.maxY - 8))
         place()
         panel.makeKeyAndOrderFront(nil)
     }
@@ -53,22 +48,21 @@ final class HistoryPanel: NSObject, NSWindowDelegate {
 
     func windowDidResignKey(_ notification: Notification) { close() }
 
-    /// Keep the top edge at the mouse as the panel changes height, without running off the bottom of the screen.
+    /// Keep the panel near the original target as search results change its height.
     func windowDidResize(_ notification: Notification) {
         place()
         panel.invalidateShadow()  // the shadow follows the rounded corners
     }
 
     private func place() {
-        let bottom = (panel.screen ?? NSScreen.main)?.visibleFrame.minY ?? 0
-        let top = max(anchor.y, bottom + 8 + panel.frame.height)
-        if panel.frame.origin != NSPoint(x: anchor.x, y: top - panel.frame.height) {
-            panel.setFrameTopLeftPoint(NSPoint(x: anchor.x, y: top))
+        guard let topLeft = placement?.topLeft(for: panel.frame.size) else { return }
+        if panel.frame.minX != topLeft.x || panel.frame.maxY != topLeft.y {
+            panel.setFrameTopLeftPoint(topLeft)
         }
     }
 
     private func paste(_ clip: Clip, plain: Bool) {
-        store.select(clip, plain: plain)
+        guard store.select(clip, plain: plain) else { return }
         close()
         // Without Accessibility the item is still on the clipboard, ready for the user's own Command V.
         guard Paster.isTrusted(prompt: true) else { return }
@@ -172,7 +166,7 @@ struct HistoryView: View {
                     .foregroundStyle(clip.pinned ? AnyShapeStyle(Self.accent) : AnyShapeStyle(.secondary))
             }
             iconButton(copied == clip.id ? "checkmark" : "doc.on.doc", label: "Copy") {
-                store.select(clip, plain: plain)
+                guard store.select(clip, plain: plain) else { return }
                 copied = clip.id
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { close() }
             }
@@ -194,6 +188,14 @@ struct HistoryView: View {
     @ViewBuilder
     private func content(_ clip: Clip) -> some View {
         switch clip.kind {
+        case .files:
+            VStack(alignment: .leading, spacing: 2) {
+                Label(clip.title, systemImage: "doc").font(.system(size: 13)).lineLimit(2)
+                if store.unavailableID == clip.id {
+                    Text("File unavailable. Copy it again in Finder.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
         case .image:
             if let image = Thumbnails.image(for: clip) {
                 Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
