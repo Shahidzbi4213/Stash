@@ -8,6 +8,7 @@ final class ClipStore {
     private(set) var stack: [Clip] = []
     private(set) var stackActive = false
     private(set) var pausedUntil: Date?
+    private(set) var unavailableID: UUID?
     var isPaused: Bool { pausedUntil != nil }
 
     @ObservationIgnored private let pasteboard: NSPasteboard
@@ -61,14 +62,23 @@ final class ClipStore {
         let defaults = UserDefaults.standard
         let types = Set(pasteboard.types ?? [])
         if defaults.bool(forKey: "skipSecrets"), !types.isDisjoint(with: Self.secretTypes) { return nil }
-        // shortcut: Finder file copies are skipped (we'd only keep the file name); store file URLs if users want them.
-        if types.contains(.fileURL) { return nil }
 
         let app = NSWorkspace.shared.frontmostApplication?.localizedName
         let ignored = Set((defaults.string(forKey: "ignoredApps") ?? "")
             .split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() })
         if let app, ignored.contains(app.lowercased()) { return nil }
 
+        // Finder may also advertise filenames as text. Keep the whole selection together.
+        if types.contains(.fileURL) {
+            guard let items = pasteboard.pasteboardItems, !items.isEmpty else { return nil }
+            var files: [ClipFile] = []
+            for item in items {
+                guard let value = item.string(forType: .fileURL),
+                      let url = URL(string: value), let file = ClipFile(url) else { return nil }
+                files.append(file)
+            }
+            return Clip(kind: .files, files: files, source: app)
+        }
         if let s = pasteboard.string(forType: .string), !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             var clip = Clip(kind: Classifier.kind(of: s), text: s, rtf: pasteboard.data(forType: .rtf), source: app)
             if defaults.bool(forKey: "expireCodes"), Classifier.isOneTimeCode(s) { clip.expires = Date() + 120 }
@@ -85,7 +95,7 @@ final class ClipStore {
     func add(_ clip: Clip) {
         if stackActive {
             stack.append(clip)
-            write(stack[0], plain: false)  // the next Command V pastes the first item copied
+            loadStackHead()
         }
         if let i = clips.firstIndex(where: { $0.sameContent(as: clip) }) {
             if clips[i].pinned { return }
@@ -115,17 +125,32 @@ final class ClipStore {
     }
 
     /// Puts the clip on the pasteboard and moves it to the top. The caller sends Command V.
-    func select(_ clip: Clip, plain: Bool) {
-        write(clip, plain: plain)
+    @discardableResult
+    func select(_ clip: Clip, plain: Bool) -> Bool {
+        guard write(clip, plain: plain) else {
+            unavailableID = clip.id
+            return false
+        }
+        unavailableID = nil
         if !clip.pinned, let i = clips.firstIndex(where: { $0.id == clip.id }) {
             var moved = clips.remove(at: i)
             moved.date = Date()
             clips.insert(moved, at: 0)
             save()
         }
+        return true
     }
 
-    func write(_ clip: Clip, plain: Bool) {
+    private func write(_ clip: Clip, plain: Bool) -> Bool {
+        if clip.kind == .files {
+            // Validate before clearing the clipboard. Never paste a partial selection.
+            guard let files = clip.files, !files.isEmpty,
+                  files.allSatisfy({ ClipFile($0.url) == $0 }) else { return false }
+            pasteboard.clearContents()
+            let success = pasteboard.writeObjects(files.map { $0.url as NSURL })
+            lastChange = pasteboard.changeCount
+            return success
+        }
         pasteboard.clearContents()
         if let png = clip.image {
             pasteboard.setData(png, forType: .png)
@@ -136,6 +161,7 @@ final class ClipStore {
             pasteboard.setString(text, forType: .string)
         }
         lastChange = pasteboard.changeCount  // our own write is not a new copy
+        return true
     }
 
     func togglePin(_ clip: Clip) {
@@ -169,7 +195,15 @@ final class ClipStore {
     func didPaste() {
         guard stackActive, !stack.isEmpty else { return }
         stack.removeFirst()
-        if let next = stack.first { write(next, plain: false) } else { stackActive = false }
+        loadStackHead()
+    }
+
+    private func loadStackHead() {
+        while let next = stack.first {
+            if write(next, plain: false) { return }
+            stack.removeFirst()
+        }
+        stackActive = false
     }
 
     // MARK: Disk

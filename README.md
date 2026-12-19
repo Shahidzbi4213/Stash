@@ -28,9 +28,10 @@ macOS keeps one copied item at a time, so every copy wipes the last one. Windows
 
 ## Features
 
-- **⌥V opens your history** right at the mouse, over whatever app you're in. Every copy is a card: click it (or press <kbd>↩</kbd>, or <kbd>⌘</kbd><kbd>1</kbd>–<kbd>9</kbd>) to paste it where you were typing. The copy button on a card only copies it.
+- **⌥V opens your history** near the text cursor, over whatever app you're in. Every copy is a card: click it (or press <kbd>↩</kbd>, or <kbd>⌘</kbd><kbd>1</kbd>–<kbd>9</kbd>) to paste it where you were typing. The copy button on a card only copies it.
 - **Search** across everything you copied, including the app it came from. The panel fits what you have, and before your first copy it is just a small note.
 - **Knows what you copied.** Links show in blue, colors as a swatch, code in monospace, images as a preview.
+- **Finder files** stay together as one card. Stash saves references to the originals. If a file moves or disappears, copy the selection again in Finder.
 - **Pin** a card to keep it forever, at the top.
 - **Paste Stack** (<kbd>⌥</kbd><kbd>⇧</kbd><kbd>V</kbd>). Copy a name, an email and an address, then press <kbd>⌘</kbd><kbd>V</kbd> three times to fill a form in order. The stack turns itself off when it's empty.
 - **Private by default.**
@@ -69,7 +70,7 @@ This builds `Stash.app`, copies it to `/Applications` and opens it. Stash then a
 
 ### Permissions
 
-On first launch macOS asks to give Stash **Accessibility** access (System Settings › Privacy & Security › Accessibility). Stash uses it to press <kbd>⌘</kbd><kbd>V</kbd> for you and to run the Paste Stack. Without it, picking a card only copies it, and you paste with <kbd>⌘</kbd><kbd>V</kbd> yourself.
+On first launch macOS asks to give Stash **Accessibility** access (System Settings › Privacy & Security › Accessibility). Stash uses it to press <kbd>⌘</kbd><kbd>V</kbd> for you and to run the Paste Stack. It also uses Accessibility to locate the text cursor. Without it, picking a card only copies it, and you paste with <kbd>⌘</kbd><kbd>V</kbd> yourself.
 
 `build.sh` signs the app with your Apple Development certificate if you have one, so the permission survives rebuilds. With ad-hoc signing (no certificate) you have to allow it again after each build.
 
@@ -93,11 +94,6 @@ The code is plain Swift with SwiftUI and AppKit, built with Swift Package Manage
 
 ## Known limits
 
-- The history opens at the mouse, not at the text cursor.
-- Pasting assumes a QWERTY-style keyboard layout.
-- Files copied in Finder aren't saved.
-- No iCloud sync.
-
-## License
-
-MIT. See [LICENSE](LICENSE).
+- History opens at the pointer when the app doesn’t expose a usable cursor position.
+- Automatic paste follows the active keyboard layout. If Stash can’t identify Command-V, use the target app’s Paste menu. The global Option-V shortcuts still use the physical US V key.
+- History stays local. See the [opt-in iCloud sync proposal](docs/icloud-sync.md).
