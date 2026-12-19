@@ -16,7 +16,7 @@ jobs:
       - run: ./build.sh
       - run: |
           defaults write com.smartech.stash loginItemSet -bool true
-          open build/Stash.app
+          build/Stash.app/Contents/MacOS/Stash &
           sleep 3
           echo sample > "$RUNNER_TEMP/sample.txt"
           open -a TextEdit "$RUNNER_TEMP/sample.txt"

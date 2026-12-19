@@ -45,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HotKeys.register(keyCode: kVK_ANSI_V, modifiers: optionKey) { [weak self] in self?.panel.toggle() }
         HotKeys.register(keyCode: kVK_ANSI_V, modifiers: optionKey | shiftKey) { [weak self] in self?.store.toggleStack() }
         Paster.isTrusted(prompt: true)
+        NSLog("DESKTOP trusted %@", String(Paster.isTrusted(prompt: false)))
         // Open at login by default, once; after that the Settings toggle decides.
         if !UserDefaults.standard.bool(forKey: "loginItemSet") {
             LoginItem.set(true)

@@ -48,6 +48,6 @@ for _ in 0..<2 {
  CGEvent(mouseEventSource:nil,mouseType:t,mouseCursorPosition:CGPoint(x:r.midX,y:r.midY),mouseButton:.left)!.post(tap:.cghidEventTap)
  }
  sleep(1)
- key(43,.maskCommand)
+ for _ in 0..<5 { key(125) }; key(36)
  print("DESKTOP settings", NSWorkspace.shared.frontmostApplication?.localizedName ?? "-", windows())
 }
