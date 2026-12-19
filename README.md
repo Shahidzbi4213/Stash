@@ -96,4 +96,4 @@ The code is plain Swift with SwiftUI and AppKit, built with Swift Package Manage
 
 - History opens at the pointer when the app doesn’t expose a usable cursor position.
 - Automatic paste follows the active keyboard layout. If Stash can’t identify Command-V, use the target app’s Paste menu. The global Option-V shortcuts still use the physical US V key.
-- History stays local. See the [opt-in iCloud sync proposal](docs/icloud-sync.md).
+- History stays local to this Mac.
