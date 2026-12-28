@@ -66,7 +66,7 @@ Right-click a card to paste it as plain text, pin it or delete it.
 
 ## Install
 
-**Download:** get the ZIP from the [latest release](https://github.com/Shahidzbi4213/Stash/releases/latest) (v1.1: `Stash-1.1.zip`). Verify its SHA-256 against the release notes, unzip it and move **Stash.app** to Applications. If it isn't notarized, see [Apple's guidance for opening apps safely](https://support.apple.com/en-us/102445). Needs macOS 14 or later, on Apple silicon or Intel.
+**Download:** get the ZIP from the [latest release](https://github.com/Shahidzbi4213/Stash/releases/latest) (`Stash-1.2.zip`, local-only). Verify its SHA-256 against the release notes, unzip it and move **Stash.app** to Applications. If it isn't notarized, see [Apple's guidance for opening apps safely](https://support.apple.com/en-us/102445). Needs macOS 14 or later, on Apple silicon or Intel.
 
 **Or build it yourself** with Xcode:
 
@@ -106,7 +106,7 @@ The code is plain Swift with SwiftUI and AppKit, built with Swift Package Manage
 
 ### Build with iCloud
 
-The default build and the v1.1 download are local-only. To sign a sync build, enable CloudKit and push notifications for the macOS App ID `com.smartech.stash`, associate the container `iCloud.com.smartech.stash`, and use a matching [provisioning profile](https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles) and certificate.
+The default build and the v1.2 download are local-only. To sign a sync build, enable CloudKit and push notifications for the macOS App ID `com.smartech.stash`, associate the container `iCloud.com.smartech.stash`, and use a matching [provisioning profile](https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles) and certificate.
 
 ```bash
 STASH_ICLOUD_PROFILE=/path/to/Stash.provisionprofile \
