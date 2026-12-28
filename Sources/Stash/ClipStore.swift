@@ -4,6 +4,7 @@ import Observation
 /// Watches the pasteboard, keeps the history on disk, and runs the Paste Stack.
 @MainActor @Observable
 final class ClipStore {
+    let cloud: CloudSync
     private(set) var clips: [Clip] = []
     private(set) var stack: [Clip] = []
     private(set) var stackActive = false
@@ -29,6 +30,7 @@ final class ClipStore {
     init(pasteboard: NSPasteboard = .general, fileURL: URL = ClipStore.defaultURL) {
         self.pasteboard = pasteboard
         self.fileURL = fileURL
+        cloud = CloudSync(fileURL: fileURL.deletingPathExtension().appendingPathExtension("icloud.plist"))
         UserDefaults.standard.register(defaults: [
             "skipSecrets": true, "expireCodes": true, "historyLimit": 200,
             "ignoredApps": "1Password, Keychain Access, Passwords",
@@ -38,6 +40,9 @@ final class ClipStore {
 
     func start() {
         lastChange = pasteboard.changeCount
+        // Process any copy made before consent using the previous (disabled) session.
+        cloud.beforeConnect = { [weak self] in self?.tick() }
+        cloud.start()
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
@@ -52,21 +57,29 @@ final class ClipStore {
         }
         guard pasteboard.changeCount != lastChange else { return }
         lastChange = pasteboard.changeCount
-        guard !isPaused, let clip = readPasteboard() else { return }
+        guard !isPaused, let clip = readPasteboard(from: NSWorkspace.shared.frontmostApplication?.localizedName,
+                                                  session: cloud.session) else { return }
         add(clip)
     }
 
     // MARK: Capture
 
-    private func readPasteboard() -> Clip? {
+    private static func ignored(_ app: String) -> Bool {
+        (UserDefaults.standard.string(forKey: "ignoredApps") ?? "")
+            .split(separator: ",").contains { $0.trimmingCharacters(in: .whitespaces).lowercased() == app.lowercased() }
+    }
+
+    static func allowsSync(_ text: String, from app: String) -> Bool {
+        !app.isEmpty && !ignored(app) && !Classifier.isOneTimeCode(text)
+    }
+
+    func readPasteboard(from app: String?, session: UUID?) -> Clip? {
+        let change = pasteboard.changeCount
         let defaults = UserDefaults.standard
         let types = Set(pasteboard.types ?? [])
         if defaults.bool(forKey: "skipSecrets"), !types.isDisjoint(with: Self.secretTypes) { return nil }
 
-        let app = NSWorkspace.shared.frontmostApplication?.localizedName
-        let ignored = Set((defaults.string(forKey: "ignoredApps") ?? "")
-            .split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() })
-        if let app, ignored.contains(app.lowercased()) { return nil }
+        if let app, Self.ignored(app) { return nil }
 
         // Finder may also advertise filenames as text. Keep the whole selection together.
         if types.contains(.fileURL) {
@@ -82,6 +95,10 @@ final class ClipStore {
         if let s = pasteboard.string(forType: .string), !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             var clip = Clip(kind: Classifier.kind(of: s), text: s, rtf: pasteboard.data(forType: .rtf), source: app)
             if defaults.bool(forKey: "expireCodes"), Classifier.isOneTimeCode(s) { clip.expires = Date() + 120 }
+            guard change == pasteboard.changeCount else { return nil }
+            if let session, let app, types.isDisjoint(with: Self.secretTypes), Self.allowsSync(s, from: app) {
+                clip.syncSession = session
+            }
             return clip
         }
         if let image = NSImage(pasteboard: pasteboard), let tiff = image.tiffRepresentation,

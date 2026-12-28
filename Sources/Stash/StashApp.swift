@@ -1,4 +1,5 @@
 import AppKit
+import CloudKit
 import Carbon.HIToolbox
 import ServiceManagement
 import SwiftUI
@@ -25,7 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     lazy var panel = HistoryPanel(store: store)
 
     private lazy var settingsWindow: NSWindow = {
-        let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
+        let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(cloud: store.cloud)))
         window.title = "Stash Settings"
         window.styleMask = [.titled, .closable]
         window.level = .floating
@@ -40,7 +41,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsWindow.makeKeyAndOrderFront(nil)
     }
 
+    @objc nonisolated private func accountChanged() {
+        Task { @MainActor in
+            if store.cloud.enabled { store.cloud.disable(message: "Apple Account changed. Turn sync on again.") }
+        }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NotificationCenter.default.addObserver(self, selector: #selector(accountChanged),
+                                               name: .CKAccountChanged, object: nil)
         store.start()
         HotKeys.register(keyCode: kVK_ANSI_V, modifiers: optionKey) { [weak self] in self?.panel.toggle() }
         HotKeys.register(keyCode: kVK_ANSI_V, modifiers: optionKey | shiftKey) { [weak self] in self?.store.toggleStack() }
@@ -81,7 +90,7 @@ struct MenuContent: View {
         Button("Clear History…") {
             let alert = NSAlert()
             alert.messageText = "Clear your clipboard history?"
-            alert.informativeText = "Pinned items stay. This can't be undone."
+            alert.informativeText = "Pinned items and iCloud cards stay. This can't be undone."
             alert.addButton(withTitle: "Clear History")
             alert.addButton(withTitle: "Cancel")
             NSApp.activate(ignoringOtherApps: true)
@@ -97,6 +106,8 @@ struct MenuContent: View {
 }
 
 struct SettingsView: View {
+    let cloud: CloudSync
+    @State private var confirmingDisable = false
     @AppStorage("skipSecrets") private var skipSecrets = true
     @AppStorage("expireCodes") private var expireCodes = true
     @AppStorage("ignoredApps") private var ignoredApps = "1Password, Keychain Access, Passwords"
@@ -117,7 +128,25 @@ struct SettingsView: View {
                 Toggle("Remove one-time codes after 2 minutes", isOn: $expireCodes)
                 TextField("Never save from these apps", text: $ignoredApps,
                           prompt: Text("App names, separated by commas"))
-                LabeledContent("Stored", value: "On this Mac only")
+                if CloudSync.available {
+                    Text("Exclusions apply on this Mac. They don’t remove earlier iCloud uploads.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Toggle("Sync selected cards with iCloud", isOn: Binding(get: { cloud.enabled }, set: { on in
+                        if on { cloud.enable() } else { confirmingDisable = true }
+                    }))
+                    .disabled(!cloud.enabled && cloud.storageError != nil)
+                    .alert("Turn off iCloud sync on this Mac?", isPresented: $confirmingDisable) {
+                        Button("Turn Off", role: .destructive) { cloud.disable() }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("This removes cached iCloud cards and unsent uploads here. Local history and iCloud records stay. Pending deletions resume when you turn sync back on with the same account.")
+                    }
+                    Text(cloud.status ?? "Right-click new text cards to review and sync them. Existing history stays local.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Toggle("Sync selected cards with iCloud", isOn: .constant(false)).disabled(true)
+                    Text("This build doesn’t include iCloud access.").font(.caption).foregroundStyle(.secondary)
+                }
             }
             Section("History") {
                 Picker("Keep history for", selection: $historyLimit) {

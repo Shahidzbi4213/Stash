@@ -34,6 +34,7 @@ final class HistoryPanel: NSObject, NSWindowDelegate {
 
     func show() {
         placement = HistoryPlacement.current()
+        store.cloud.refresh()
         let host = NSHostingController(rootView: HistoryView(
             store: store,
             paste: { [weak self] clip, plain in self?.paste(clip, plain: plain) },
@@ -89,7 +90,7 @@ struct HistoryView: View {
 
     var body: some View {
         Group {
-            if store.clips.isEmpty { emptyState } else { history }
+            if store.clips.isEmpty && !store.cloud.enabled { emptyState } else { history }
         }
         .frame(width: Self.width)
         .background(MenuMaterial())
@@ -107,7 +108,9 @@ struct HistoryView: View {
     }
 
     private var history: some View {
-        let items = store.filtered(query)
+        let local = store.filtered(query)
+        let search = query.trimmingCharacters(in: .whitespaces)
+        let items = local + store.cloud.cards.filter { $0.matches(search) }
         return VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(.tertiary)
@@ -117,7 +120,7 @@ struct HistoryView: View {
                     .focused($searchFocused)
                     .accessibilityLabel("Search clipboard")
                     .onSubmit { if items.indices.contains(selection) { paste(items[selection], plain) } }
-                    .onKeyPress(.downArrow) { selection = min(selection + 1, items.count - 1); return .handled }
+                    .onKeyPress(.downArrow) { selection = min(selection + 1, max(0, items.count - 1)); return .handled }
                     .onKeyPress(.upArrow) { selection = max(selection - 1, 0); return .handled }
                     .onKeyPress(.escape) { close(); return .handled }
             }
@@ -125,14 +128,19 @@ struct HistoryView: View {
             .frame(height: 30)
             Divider().opacity(0.5)
 
+            if let status = store.cloud.status {
+                Text(status).font(.caption).foregroundStyle(.secondary).padding(.top, 5)
+            }
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 4) {
                         ForEach(Array(items.enumerated()), id: \.element.id) { i, clip in
-                            card(clip, index: i).id(clip.id)
+                            if store.cloud.enabled && i == 0 && !local.isEmpty { heading("On This Mac") }
+                            if i == local.count { heading("iCloud") }
+                            card(clip, index: i, cloud: i >= local.count).id(clip.id)
                         }
                         if items.isEmpty {
-                            Text("No matches").font(.system(size: 12)).foregroundStyle(.tertiary).padding(.vertical, 24)
+                            Text(query.isEmpty ? "Nothing copied yet" : "No matches").font(.system(size: 12)).foregroundStyle(.tertiary).padding(.vertical, 24)
                         }
                     }
                     .padding(8)
@@ -144,11 +152,17 @@ struct HistoryView: View {
                 }
             }
         }
+        .onChange(of: items.count) { selection = min(selection, max(items.count - 1, 0)) }
         .onChange(of: query) { selection = 0 }
         .onAppear { searchFocused = true }
     }
 
-    private func card(_ clip: Clip, index: Int) -> some View {
+    private func heading(_ title: String) -> some View {
+        Text(title).font(.caption.bold()).foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8)
+    }
+
+    private func card(_ clip: Clip, index: Int, cloud: Bool) -> some View {
         let selected = index == selection
         return HStack(spacing: 2) {
             Button { paste(clip, plain) } label: {
@@ -161,7 +175,9 @@ struct HistoryView: View {
             .modifier(NumberShortcut(index: index))
             .accessibilityLabel("Paste \(clip.title)")
 
-            if clip.pinned || selected {
+            if cloud {
+                Image(systemName: "icloud").foregroundStyle(.secondary).accessibilityLabel("iCloud")
+            } else if clip.pinned || selected {
                 iconButton(clip.pinned ? "pin.fill" : "pin", label: clip.pinned ? "Unpin" : "Pin") { store.togglePin(clip) }
                     .foregroundStyle(clip.pinned ? AnyShapeStyle(Self.accent) : AnyShapeStyle(.secondary))
             }
@@ -179,9 +195,36 @@ struct HistoryView: View {
         .contextMenu {
             Button("Paste") { paste(clip, false) }
             Button("Paste as Plain Text") { paste(clip, true) }.disabled(clip.text == nil)
-            Button(clip.pinned ? "Unpin" : "Pin") { store.togglePin(clip) }
-            Divider()
-            Button("Delete") { store.delete(clip) }
+            if cloud {
+                Button("Delete from iCloud and All Macs", role: .destructive) { store.cloud.delete(clip) }
+            } else {
+                Button(clip.pinned ? "Unpin" : "Pin") { store.togglePin(clip) }
+                if store.cloud.canUpload(clip) {
+                    Button("Sync to My Macs…") { review(clip) }
+                }
+                Divider()
+                Button(store.cloud.enabled ? "Delete from This Mac" : "Delete") { store.delete(clip) }
+            }
+        }
+    }
+
+    private func review(_ clip: Clip) {
+        guard let text = clip.text else { return }
+        close()
+        let alert = NSAlert()
+        alert.messageText = "Sync this text to your Macs?"
+        alert.informativeText = "Review the full text for passwords, private links and other secrets. A separate plain-text copy stays in iCloud until you delete it there."
+        let scroll = NSTextView.scrollableTextView()
+        scroll.frame.size = NSSize(width: 380, height: 180)
+        guard let preview = scroll.documentView as? NSTextView else { return }
+        preview.isEditable = false
+        preview.string = text
+        alert.accessoryView = scroll
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Sync to My Macs")
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertSecondButtonReturn, store.clips.contains(where: { $0.id == clip.id }) {
+            store.cloud.upload(clip)
         }
     }
 
