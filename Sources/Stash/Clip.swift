@@ -31,6 +31,7 @@ struct Clip: Codable, Identifiable, Equatable {
     var date = Date()
     var pinned = false
     var expires: Date?  // one-time codes
+    var syncSession: UUID?  // Capture evidence, absent on old and ineligible cards.
 
     var title: String {
         if let files { return files.map { $0.url.lastPathComponent }.joined(separator: ", ") }

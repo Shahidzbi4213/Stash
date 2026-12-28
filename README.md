@@ -38,10 +38,19 @@ macOS keeps one copied item at a time, so every copy wipes the last one. Windows
   - Skips anything a password manager marks as secret.
   - Removes one-time codes (6–8 digits) after 2 minutes.
   - Never saves from apps you list (1Password, Keychain Access and Passwords to start).
-  - Everything stays on your Mac, in `~/Library/Application Support/Stash/history.plist`. Nothing is sent anywhere.
+  - By default everything stays on your Mac in `~/Library/Application Support/Stash/history.plist`.
+- **Optional iCloud sync** in [iCloud-enabled builds](#build-with-icloud). Choose which new text cards to share across your Macs. Sync starts off on every Mac.
 - **Pause for 10 minutes** from the menu bar before you copy something sensitive.
 - **Settings** opens in a reusable floating window that comes to the front.
 - **Opens at login**, with no Dock icon and no window to manage.
+
+## Sync selected cards
+
+In an iCloud-enabled build, turn on **Settings → Privacy → Sync selected cards with iCloud** on each Mac using the same Apple Account. After connecting, right-click a new text card and choose **Sync to My Macs…**. Check the entire text for passwords, tokens and private links before confirming. Stash can't detect every secret.
+
+Read and search synced cards under **iCloud** in the ⌥V panel. Each upload creates a separate plain-text copy. No old history, Finder selections, images, formatting, source app names or pins are uploaded. Marked secrets and 6–8 digit codes stay ineligible even if you disable the local filters.
+
+**Clear History** and local deletion leave iCloud cards alone. Use **Delete from iCloud and All Macs** on an iCloud card to remove that copy everywhere once each Mac connects. Turning off sync clears this Mac's iCloud cache and unsent additions. It keeps local history and cloud records. Pending deletions resume only with the same account. See the [sync design](docs/decisions/0001-icloud-sync.md) for details.
 
 ## Shortcuts
 
@@ -87,6 +96,7 @@ The code is plain Swift with SwiftUI and AppKit, built with Swift Package Manage
 | File | What's in it |
 | --- | --- |
 | `Sources/Stash/ClipStore.swift` | Watches the clipboard, privacy rules, history on disk, Paste Stack |
+| `Sources/Stash/CloudHistory.swift`, `CloudSync.swift` | Reviewed snapshots, deletion conflicts, account checks and CloudKit transfers |
 | `Sources/Stash/HistoryPanel.swift` | The ⌥V panel and its cards |
 | `Sources/Stash/HistoryPlacement.swift` | Caret positioning and pointer fallback |
 | `Sources/Stash/StashApp.swift` | Menu bar, Settings, open at login |
@@ -94,11 +104,22 @@ The code is plain Swift with SwiftUI and AppKit, built with Swift Package Manage
 | `Sources/Stash/Clip.swift` | A copied item and how it's recognized (link, color, code…) |
 | `tools/make-icon.swift` | Draws the app icon into `Resources/AppIcon.icns` |
 
+### Build with iCloud
+
+The default build and the v1.1 download are local-only. To sign a sync build, enable CloudKit and push notifications for the macOS App ID `com.smartech.stash`, associate the container `iCloud.com.smartech.stash`, and use a matching [provisioning profile](https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles) and certificate.
+
+```bash
+STASH_ICLOUD_PROFILE=/path/to/Stash.provisionprofile \
+STASH_SIGN_IDENTITY="Apple Development: Your Name (TEAMID)" ./build.sh
+```
+
+Use the same CloudKit environment on both Macs. In CloudKit Console, configure record type `StashCard` with `text` (Encrypted String) and `deleted` (Int64). Test both uploads and deletions in development, then [deploy the schema](https://developer.apple.com/documentation/cloudkit/encrypting-user-data) before distributing a production build. Run the [two-Mac checks](docs/decisions/0001-icloud-sync.md#checks-before-release) before release.
+
 ## Known limits
 
 - History opens at the pointer when the app doesn’t expose a usable cursor position.
 - Automatic paste follows the active keyboard layout. If Stash can’t identify Command-V, use the target app’s Paste menu. The global Option-V shortcuts still use the physical US V key.
-- History stays local to this Mac. iCloud sync is deferred and is not included in v1.1.
+- iCloud sync requires a provisioned build. The switch is disabled in local-only builds.
 
 ## License
 
