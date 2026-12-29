@@ -80,9 +80,14 @@ This builds `Stash.app`, copies it to `/Applications` and opens it. Stash then a
 
 ### Permissions
 
-On first launch macOS asks to give Stash **Accessibility** access (System Settings › Privacy & Security › Accessibility). Stash uses it to press <kbd>⌘</kbd><kbd>V</kbd> for you and to run the Paste Stack. It also uses Accessibility to locate the text cursor. Without it, picking a card only copies it, and you paste with <kbd>⌘</kbd><kbd>V</kbd> yourself.
+On first launch macOS asks for permission to let Stash control other apps. Stash uses it to press <kbd>⌘</kbd><kbd>V</kbd> for you, run the Paste Stack and locate the text cursor.
 
-`build.sh` uses an available Apple Development or Developer ID Application signing identity, otherwise it signs ad hoc. You may need to grant Accessibility access again after rebuilding or changing signing identities.
+- **macOS 27.3 and later:** System Settings › Privacy & Security › System & App Protection Override.
+- **Earlier versions:** System Settings › Privacy & Security › Accessibility.
+
+If you prefer not to grant this permission, picking a card only copies it, and you paste with <kbd>⌘</kbd><kbd>V</kbd> yourself. See [Apple's permission guidance](https://support.apple.com/en-us/149699) for more about choosing access.
+
+`build.sh` uses an available Apple Development or Developer ID Application signing identity, otherwise it signs ad hoc. You may need to grant app-control permission again after rebuilding or changing signing identities.
 
 ## Build from source
 
